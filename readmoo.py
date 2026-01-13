@@ -20,7 +20,7 @@ def init_udid():
         with open(DIR + 'udid.txt') as f:
             udid = f.read().strip()
     except IOError:
-        pass
+        udid = None
     if not udid:
         udid = str(uuid.uuid4())
         with open(DIR + 'udid.txt', 'w') as f:
