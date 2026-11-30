@@ -2,18 +2,20 @@
 
 import base64
 import datetime
+import hashlib
 import json
 import os
 import requests
+import secrets
 import subprocess
 import tqdm
+import urllib
 import uuid
 
 CLIENT_ID = ''
-AUTHORIZATION_CODE = ''
 CREDS = 'token.json'
 DIR = os.path.expanduser('~/src/readmoo/')
-USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36'
 
 def init_udid():
     try:
@@ -45,31 +47,43 @@ def main():
 
     try:
         token = json.load(open(DIR + CREDS))
-        r = s.post('https://member.readmoo.com/oauth2/token',
+        r = s.post('https://auth.readmoo.com/v1/oauth2/token',
                    data={
                        'client_id': CLIENT_ID,
                        'grant_type': 'refresh_token',
-                       'refresh_token': token['refresh_token']},
-                   headers={
-                       'Authorization': AUTHORIZATION_CODE}).json()
+                       'refresh_token': token['refresh_token']
+                       }).json()
 
     except:
-        redirect_uri = 'readmoodesktoplogin://oauth2-login'
-        scope = requests.utils.quote('aws.cognito.signin.user.admin email openid profile Galao/email Galao/profile Galao/user_id')
-        state = json.dumps({'device_id': udid, 'device_name': 'Mac'});
-        state = base64.urlsafe_b64encode(state.encode()).decode().rstrip('=')
-        oauthURL = f'https://member.readmoo.com/oauth2/signin?client_id={CLIENT_ID}&redirect_uri={redirect_uri}&response_type=code&scope={scope}&state={state}'
+        # https://auth.readmoo.com/.well-known/openid-configuration
+
+        redirect_uri = 'https://next.readmoo.com/auth/desktop-redirect'
+        scope = 'openid email phone profile'
+        attempt = str(uuid.uuid7())
+        state = secrets.token_urlsafe(16)
+        verifier = secrets.token_urlsafe(32)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest(), padded=False)
+        query = urllib.parse.urlencode({
+            'client_id': CLIENT_ID,
+            'redirect_uri': redirect_uri,
+            'scope': scope,
+            'state': state,
+            'code_challenge': challenge,
+            'code_challenge_method': 'S256',
+            'attempt': attempt,
+            })
+        oauthURL = f'https://next.readmoo.com/auth/signin?{query}'
         print(oauthURL)
 
         code = input('code=')
-        r = s.post('https://member.readmoo.com/oauth2/token',
+        r = s.post('https://auth.readmoo.com/v1/oauth2/token',
                    data={
                        'client_id': CLIENT_ID,
                        'redirect_uri': redirect_uri,
                        'code': code,
-                       'grant_type': 'authorization_code'},
-                   headers={
-                       'Authorization': AUTHORIZATION_CODE}).json()
+                       'grant_type': 'authorization_code',
+                       'code_verifier': verifier
+                       }).json()
 
     token = r['access_token']
     if not token:
